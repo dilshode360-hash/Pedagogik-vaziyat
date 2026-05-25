@@ -1,0 +1,1 @@
+# Pedagogik-vaziyat
