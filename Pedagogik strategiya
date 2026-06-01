@@ -1,0 +1,243 @@
+import streamlit as st
+from streamlit_gsheets import GSheetsConnection
+import pandas as pd
+
+# Sahifa sozlamalari
+st.set_page_config(page_title="Pedagogik Strateg", page_icon="📚", layout="centered")
+
+# Google Sheets ulanishi (Baza)
+conn = st.connection("gsheets", type=GSheetsConnection)
+
+st.title("📚 Pedagogik Strategiya: Professional")
+st.markdown("---")
+
+# O'yin holatini xotirada saqlash
+if "respect" not in st.session_state:
+    st.session_state.respect = 50
+if "progress" not in st.session_state:
+    st.session_state.progress = 50
+if "current_step" not in st.session_state:
+    st.session_state.current_step = "start_screen"
+if "player_name" not in st.session_state:
+    st.session_state.player_name = ""
+if "saved_to_db" not in st.session_state:
+    st.session_state.saved_to_db = False
+
+# 1. KIRISH EKRANI: Ism-sharif so'rash
+if st.session_state.current_step == "start_screen":
+    st.subheader("O'yinni boshlashdan oldin o'zingizni tanishtiring:")
+    name_input = st.text_input("Ismingiz va Familiyangizni yozing:", placeholder="Masalan: Dilshod Mamatqulov")
+    
+    if st.button("O'yinni Boshlash 🚀", type="primary"):
+        if name_input.strip() != "":
+            st.session_state.player_name = name_input.strip()
+            st.session_state.current_step = "qadam_1"
+            st.rerun()
+        else:
+            st.error("Iltimos, davom etish uchun ismingizni kiriting!")
+
+# 2. O'YIN JARAYONI
+else:
+    # Ballar paneli
+    col1, col2 = st.columns(2)
+    with col1:
+        st.metric(label="⭐ O'qituvchi Obro'si", value=f"{st.session_state.respect}/100")
+    with col2:
+        st.metric(label="📚 Dars Unumi", value=f"{st.session_state.progress}/100")
+    st.markdown(f"**O'yinchi:** {st.session_state.player_name}")
+    st.markdown("---")
+
+    # Syujetlar bazasi
+    scenes = {
+        "qadam_1": {
+            "text": "### **[1-QADAM]** Dars boshlandi. O'quvchingiz Azim telefon o'ynab o'tiribdi. Buyrug'ingizga 'Hozir tugataman' deb e'tiroz bildirdi. Nima qilasiz?",
+            "choices": [
+                ("Baqirib, telefonni stolga qo'yishni talab qilish", "qadam_2_agressiv", -10, -5),
+                ("Yaqiniga borib, ovozini pastlatib sababini so'rash", "qadam_2_empatik", +10, 0),
+                ("Sinfga qarab hazil aralash ogohlantirish", "qadam_2_humor", +5, +5),
+                ("Indamay doskaga qiyin masala yozishni boshlash", "qadam_2_strategik", 0, +10)
+            ]
+        },
+        "qadam_2_agressiv": {
+            "text": "### **[2-QADAM]** Siz baqirdingiz. Azim sizga jerkib javob qaytardi: 'Nega faqat menga baqirasiz, boshqalar ham o'ynayaptiku!' Sinfda shovqin ko'tarildi.",
+            "choices": [
+                ("Uni sinfdan haydash bilan tahdid qilish", "qadam_3_agr_tahdid", -15, -10),
+                ("Ovozni pasaytirib, qoidalarni eslatish", "qadam_3_agr_bosiq", +5, +5),
+                ("Kundaligiga yoki jurnalga '2' qo'yish", "qadam_3_agr_jurnal", 0, -5),
+                ("Darhol direktor o'rinbosarini chaqirtirish", "qadam_3_agr_direktor", -5, -15)
+            ]
+        },
+        "qadam_2_empatik": {
+            "text": "### **[2-QADAM]** Past ovozda gaplashdingiz. Azim pichirlab: 'Ustoz, onam shifoxonada edilar, operatsiya natijasini kutyapman', dedi.",
+            "choices": [
+                ("Unga darsdan chiqib qo'ng'iroq qilishga ruxsat berish", "qadam_3_emp_ruxsat", +20, +5),
+                ("Telefonni ovozsizga qo'yib, stol ustida qoldirish", "qadam_3_emp_stol", +15, +10),
+                ("Sinf oldida uni yupatib, darsni to'xtatish", "qadam_3_emp_toxtash", +5, -15),
+                ("Ishonmay, baribir telefonni sumkasiga soldirish", "qadam_3_emp_qatfiy", -10, +5)
+            ]
+        },
+        "qadam_2_humor": {
+            "text": "### **[2-QADAM]** Hazilingizga hamma kuldi. Azim uyalib ketdi, lekin telefonni qo'lida ushlab turibdi, darsga ham e'tibor bermayapti.",
+            "choices": [
+                ("Hazilni davom ettirib uni doskaga chaqirish", "qadam_3_hum_doska", +10, +15),
+                ("'Bo'ldi hazil tugadi, endi darsga' deb jiddiylashish", "qadam_3_hum_jiddiy", +5, +10),
+                ("Yana bitta kulgili latifa aytib berish", "qadam_3_hum_latifa", 0, -20),
+                ("Telefonini kulgi ostida olib qo'yish", "qadam_3_hum_olish", -5, +5)
+            ]
+        },
+        "qadam_2_strategik": {
+            "text": "### **[2-QADAM]** Doskadagi qiyin masala butun sinfni, jumladan Azimni ham qiziqtirib qo'ydi. U telefonni sekin chetga surdi.",
+            "choices": [
+                ("Azimni aynan shu masalani yechishga chaqirish", "qadam_3_str_doska", +15, +20),
+                ("Masalani jamoaviy (guruh bo'lib) yechishni buyurish", "qadam_3_str_guruh", +10, +15),
+                ("Faqat telefonda o'tirganlar uchun alohida test tarqatish", "qadam_3_str_test", +5, +10),
+                ("Azimga e'tibor bermay, darsni tezlashtirish", "qadam_3_str_tezlik", -5, +5)
+            ]
+        },
+        "qadam_3_agr_tahdid": {
+            "text": "### **[3-QADAM]** Haydash tahdididan so'ng Azim sumkasini yig'ishtirib: 'Ketaman unda!' deb eshikka qarab yurdi.",
+            "choices": [
+                ("Yo'lini to'sib, qattiq ushlab qolish", "qadam_4_agr_kuch", -20, -10),
+                ("Sinfdoshlaridan uni to'xtatishni so'rash", "qadam_4_agr_sinf", -10, -15),
+                ("Xotirjamlik bilan ketishiga ruxsat berish", "qadam_4_agr_ketish", -15, -20),
+                ("Ohangni o'zgartirib, uni joyiga o'tirishga ko'ndirish", "qadam_4_agr_kondirish", +10, +5)
+            ]
+        },
+        "qadam_3_emp_ruxsat": {
+            "text": "### **[3-QADAM]** Azim yo'lakka chiqib gaplashib qaytdi va: 'Ustoz, hammasi yaxshi ekan, rahmat!' deb darsga tayyorlandi. Ammo sinf chalg'imoqda.",
+            "choices": [
+                ("Azimga yangi mavzuni tezda tushuntirish", "qadam_4_emp_tushuntirish", +10, +15),
+                ("Sinfga oila muqaddasligi haqida qisqa tarbiyaviy soat o'tish", "qadam_4_emp_tarbiya", +15, -10),
+                ("Darhol dars bo'yicha mustaqil ish berish", "qadam_4_emp_mustaqil", +5, +20),
+                ("Azimni dars oxirigacha erkin qo'yish", "qadam_4_emp_erkin", +5, -5)
+            ]
+        },
+        "qadam_3_hum_doska": {
+            "text": "### **[3-QADAM]** Doskaga chiqqan Azim savolga qisman javob berdi, lekin u baribir dars mavzusidan biroz orqada qolgan edi.",
+            "choices": [
+                ("Unga yordam berib, mavzuni tushuntirish", "qadam_4_hum_yordam", +15, +15),
+                ("Xatosini sinf oldida kulgiga olish", "qadam_4_hum_masxara", -25, -10),
+                ("Yaxshi harakati uchun rag'batlantiruvchi ball berish", "qadam_4_hum_ragbat", +10, +5),
+                ("Uni joyiga o'tqazib, boshqa o'quvchini chiqarish", "qadam_4_hum_boshqa", 0, +10)
+            ]
+        },
+        "qadam_3_str_doska": {
+            "text": "### **[3-QADAM]** Azim doskadagi qiyin masalani yechishga urinyapti. Butun sinf uni diqqat bilan kuzatmoqda. Muhit juda jiddiy.",
+            "choices": [
+                ("Unga masalani oxirigacha yechishga qo'yib berish", "qadam_4_str_oxiri", +10, +15),
+                ("Agar qiynalsa, unga yo'nalish beruvchi savollar berish", "qadam_4_str_yonalish", +15, +20),
+                ("Sinfdan kim unga yordamga chiqishini so'rash", "qadam_4_str_yordamchi", +10, +10),
+                ("Vaqt ketayotgani sababli uni joyiga o'tqazish", "qadam_4_str_joyi", -5, +5)
+            ]
+        },
+        "qadam_4_agr_kondirish": {
+            "text": "### **[4-QADAM]** Azim joyiga o'tirdi, lekin asabiy. U darsni tinglamayapti, sizga nisbatan norozilik kayfiyatida.",
+            "choices": [
+                ("Darsdan so'ng qolishini va yakkama-yakka gaplashishni aytish", "qadam_5_yakun_pasi", +10, +5),
+                ("Unga e'tibor bermay darsni yakunlash", "qadam_5_yakun_neytral", -5, 0),
+                ("Yana darsda qayta unga tanbeh berish", "qadam_5_yakun_yomon", -15, -10),
+                ("Unga dars yuzasidan oson savol berib vaziyatni tiklash", "qadam_5_yakun_yaxshi", +15, +10)
+            ]
+        },
+        "qadam_4_emp_tushuntirish": {
+            "text": "### **[4-QADAM]** Siz unga mavzuni alohida tushuntirdingiz, u barchasini a'lo darajada tushunib yetdi va topshiriqlarni bajara boshladi.",
+            "choices": [
+                ("Uni butun sinfga namuna qilib ko'rsatish", "qadam_5_final_super", +20, +15),
+                ("Oddiy rejimda darsni davom ettirib yakunlash", "qadam_5_final_normal", +10, +10),
+                ("Boshqa o'quvchilarga ham telefonga ruxsat berish", "qadam_5_final_tartibsiz", -30, -20),
+                ("Azimga qo'shimcha qiyin vazifalar yuklash", "qadam_5_final_qiyin", +5, +15)
+            ]
+        },
+        "qadam_4_str_yonalish": {
+            "text": "### **[4-QADAM]** Sizning yo'naltiruvchi savollaringiz yordamida Azim masalani mukammal yechdi. Sinf uni qarsaklar bilan taqdirladi.",
+            "choices": [
+                ("Azimga yuqori baxo qo'yib, darsni yakunlash", "qadam_5_final_pedagog", +25, +25),
+                ("Telefon qoidasini hamma uchun qayta eslatib qo'yish", "qadam_5_final_intizom", +15, +15),
+                ("Mavzuni mustahkamlash uchun yangi mavzuga o'tish", "qadam_5_final_ilm", +5, +20),
+                ("Azimdan darsni tushuntirib berishini so'rash", "qadam_5_final_lider", +20, +10)
+            ]
+        }
+    }
+
+    endings = {
+        "qadam_4_agr_kuch": "❌ Kuch ishlatish va janjal!",
+        "qadam_4_agr_sinf": "⚠️ Sinf bo'lindi. Intizom sust.",
+        "qadam_4_agr_ketish": "❌ O'quvchi darsni tashlab ketdi.",
+        "qadam_3_agr_bosiq": "⚠️ Vaziyat qisman barqarorlashdi.",
+        "qadam_3_agr_jurnal": "📉 Quruq jazo! O'quvchi ko'ngli sovidi.",
+        "qadam_3_agr_direktor": "⚠️ Ma'muriyat aralashdi.",
+        "qadam_3_emp_stol": "✅ Muvozanat saqlandi.",
+        "qadam_3_emp_toxtash": "⚠️ Faqat his-tuyg'ularga berildingiz.",
+        "qadam_3_emp_qatfiy": "📉 Shafqatsizlik.",
+        "qadam_3_hum_jiddiy": "✅ Yaxshi natija. Hazil o'z o'rnida.",
+        "qadam_3_hum_latifa": "❌ Dars masxarabozlikka aylandi.",
+        "qadam_3_hum_olish": "⚠️ O'quvchi norozilik saqlab qoldi.",
+        "qadam_4_hum_masxara": "❌ Psixologik travma!",
+        "qadam_4_hum_yordam": "✅ Do'stona yondashuv.",
+        "qadam_4_hum_ragbat": "✅ Pozitiv muhit.",
+        "qadam_4_hum_boshqa": "⚠️ Muammo shunchaki maskalandi.",
+        "qadam_3_str_guruh": "⭐ Ajoyib! Jamoaviy dars.",
+        "qadam_3_str_test": "✅ Individual yondashuv.",
+        "qadam_3_str_tezlik": "⚠️ Sust o'quvchilar ortda qoldi.",
+        "qadam_4_str_oxiri": "✅ Strategik g'alaba.",
+        "qadam_4_str_joyi": "⚠️ O'quvchining ishtiyoqi so'ndi.",
+        "qadam_5_yakun_pasi": "✅ Muammo darsdan tashqarida hal etildi.",
+        "qadam_5_yakun_neytral": "⚠️ Sovuq urush muhiti.",
+        "qadam_5_yakun_yomon": "❌ Takroriy nizo.",
+        "qadam_5_yakun_yaxshi": "⭐ Kompromis topildi.",
+        "qadam_5_final_super": "🏆 MUKAMMAL YAKUN: Buyuk psixolog pedagog!",
+        "qadam_5_final_normal": "✅ Standart dars.",
+        "qadam_5_final_tartibsiz": "❌ Anarxiya! Tartib yo'qoldi.",
+        "qadam_5_final_qiyin": "✅ Bilimga yo'naltirilgan dars.",
+        "qadam_5_final_pedagog": "🥇 OLIY DARAJALI PEDAGOGIK G'ALABA!",
+        "qadam_5_final_intizom": "✅ Tizimli tartib.",
+        "qadam_5_final_ilm": "✅ Dars intensiv davom etdi.",
+        "st.session_state.current_step": "⭐ O'quvchining liderlik qobiliyati ochildi."
+    }
+
+    current = st.session_state.current_step
+
+    if current in scenes:
+        scene = scenes[current]
+        st.markdown(scene["text"])
+        
+        for text, next_step, r_mod, p_mod in scene["choices"]:
+            if st.button(text, use_container_width=True):
+                st.session_state.respect = max(0, min(100, st.session_state.respect + r_mod))
+                st.session_state.progress = max(0, min(100, st.session_state.progress + p_mod))
+                st.session_state.current_step = next_step
+                st.rerun()
+    else:
+        # YAKUNIY QISM
+        final_text = endings.get(current, "O'yin yakunlandi.")
+        st.info(final_text)
+        st.subheader(f"Natijangiz — Obro': {st.session_state.respect} | Dars unumi: {st.session_state.progress}")
+        
+        # Ma'lumotlarni Google Sheets'ga bir marta yozish
+        if not st.session_state.saved_to_db:
+            try:
+                # Bazadagi bor ma'lumotlarni o'qish
+                existing_data = conn.read(worksheet="Sheet1", ttl=0)
+                
+                # Yangi qator yaratish
+                new_row = pd.DataFrame([{
+                    "Ism": st.session_state.player_name,
+                    "Obro": int(st.session_state.respect),
+                    "Dars_Unumi": int(st.session_state.progress),
+                    "Yakun": final_text
+                }])
+                
+                # Ma'lumotlarni qo'shish va yangilash
+                updated_df = pd.concat([existing_data, new_row], ignore_index=True)
+                conn.update(worksheet="Sheet1", data=updated_df)
+                st.session_state.saved_to_db = True
+                st.success("Natijangiz statistikaga muvaffaqiyatli saqlandi! ✅")
+            except Exception as e:
+                st.warning("Statistikani saqlashda kichik xato bo'ldi.")
+
+        if st.button("🔄 Qaytadan boshlash", type="primary"):
+            st.session_state.respect = 50
+            st.session_state.progress = 50
+            st.session_state.current_step = "start_screen"
+            st.session_state.saved_to_db = False
+            st.rerun()
